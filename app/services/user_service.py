@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -38,7 +38,6 @@ class UserService:
 
     # ------------------------------------------------------------------
     # Reglas de permisos
-    # (SUPUESTOS: ajústalas si tus reglas de negocio son otras)
     # ------------------------------------------------------------------
     @staticmethod
     def ensure_can_create(current_user: User, target_role: Roles) -> None:
@@ -51,6 +50,15 @@ class UserService:
         if current_user.role == Roles.SUPER_ADMIN:
             return
 
+        # El administrador puede crear entrenadores y clientes
+        if current_user.role == Roles.ADMINISTRADOR:
+            if target_role not in (Roles.ENTRENADOR, Roles.CLIENTE):
+                raise UserPermissionError(
+                    "El administrador solo puede crear entrenadores y clientes."
+                )
+            return
+
+        # El entrenador solo puede crear clientes
         if current_user.role == Roles.ENTRENADOR:
             if target_role != Roles.CLIENTE:
                 raise UserPermissionError(
@@ -62,9 +70,15 @@ class UserService:
 
     @staticmethod
     def _can_view(current_user: User, target: User) -> bool:
-        """Super admin y administrador ven a todos; el entrenador solo clientes."""
-        if current_user.role in (Roles.SUPER_ADMIN, Roles.ADMINISTRADOR):
+        """
+        Super admin ve a todos; el administrador ve a todos menos al
+        super admin; el entrenador solo ve clientes.
+        """
+        if current_user.role == Roles.SUPER_ADMIN:
             return True
+
+        if current_user.role == Roles.ADMINISTRADOR:
+            return target.role != Roles.SUPER_ADMIN
 
         if current_user.role == Roles.ENTRENADOR:
             return target.role == Roles.CLIENTE
@@ -174,6 +188,27 @@ class UserService:
         limit: int = 50,
         current_user: User | None = None,
     ) -> list[User]:
+
+        # El administrador ve a todos excepto al super admin. El filtro va
+        # en la consulta (no después) para que la paginación siga correcta.
+        if (
+            current_user is not None
+            and current_user.role == Roles.ADMINISTRADOR
+        ):
+            if role == Roles.SUPER_ADMIN:
+                return []
+
+            stmt = select(User).where(User.role != Roles.SUPER_ADMIN)
+
+            if role is not None:
+                stmt = stmt.where(User.role == role)
+
+            if is_active is not None:
+                stmt = stmt.where(User.is_active == is_active)
+
+            stmt = stmt.order_by(User.id).offset(skip).limit(limit)
+
+            return list(db.scalars(stmt).all())
 
         # El entrenador solo ve clientes.
         if current_user is not None and current_user.role == Roles.ENTRENADOR:

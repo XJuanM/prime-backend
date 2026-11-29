@@ -20,6 +20,7 @@ def create_application() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],                     # Permite todos los métodos (GET, POST, PUT, DELETE, etc.)
         allow_headers=["*"],                     # Permite todas las cabeceras (Content-Type, Authorization, etc.)
+        expose_headers=["Retry-After"],          # Para que el frontend lea el tiempo de bloqueo (429)
     )
 
     application.include_router(health_router)

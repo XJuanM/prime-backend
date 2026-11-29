@@ -90,6 +90,26 @@ class UserStatusUpdate(BaseModel):
     is_active: bool
 
 
+class ClientProfileResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    birth_date: date | None = None
+    address: str | None = None
+    emergency_contact_name: str | None = None
+    emergency_contact_phone: str | None = None
+    notes: str | None = None
+
+
+class TrainerProfileResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    job_title: str | None = None
+    specialty: str | None = None
+    hire_date: date | None = None
+    is_available: bool | None = None
+    notes: str | None = None
+
+
 class UserResponse(BaseModel):
     """
     Información pública de un usuario.
@@ -108,3 +128,5 @@ class UserResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+    client_profile: ClientProfileResponse | None = None
+    trainer_profile: TrainerProfileResponse | None = None

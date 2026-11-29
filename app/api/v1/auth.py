@@ -7,16 +7,19 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import bearer_scheme, get_current_user
 from app.core.config import settings
+from app.domain.enums.user_role import Roles
 from app.infrastructure.database.session import get_db
 from app.models.usuarios import User
 from app.models.UserSession import UserSession
-from app.schemas.auth import LoginRequest, TokenResponse
-from app.schemas.user import UserResponse
+from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from app.schemas.user import ClientProfileCreate, UserCreate, UserResponse
 from app.services.auth_service import (
     AccountLockedError,
     AuthenticationError,
     authenticate_user,
 )
+from app.services.user_service import UserAlreadyExistsError, UserService
+
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
 
@@ -53,6 +56,35 @@ def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Correo electrónico o contraseña incorrectos.",
         )
+
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Registro público de clientes",
+)
+def register(data: RegisterRequest, db: Session = Depends(get_db)):
+    """Registro público: siempre crea un usuario con rol Cliente."""
+    try:
+        return UserService.create_user(
+            db,
+            UserCreate(
+                first_name=data.first_name,
+                last_name=data.last_name,
+                email=data.email,
+                phone=data.phone,
+                password=data.password,
+                role=Roles.CLIENTE,  # fijo: el visitante no elige su rol
+                client_profile=ClientProfileCreate(address=data.address),
+            ),
+        )
+
+    except UserAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+
 
 @router.get("/me", response_model=UserResponse, summary="Consultar usuario autenticado")
 def get_my_profile(
