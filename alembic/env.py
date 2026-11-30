@@ -18,7 +18,13 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-target_metadata = None
+from app.infrastructure.database.base import Base
+
+# Importa TODOS los modelos para que se registren en Base.metadata
+import app.models
+# ... agrega aquí cada archivo de app/models/ (progreso, inventario, etc.)
+
+target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

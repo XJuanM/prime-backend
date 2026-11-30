@@ -139,7 +139,7 @@ def update_user(
     try:
         # Si no puede verlo (admin -> super admin), responde 404.
         UserService.get_visible_user(db, user_id, current_user)
-        return UserService.update_user(db, user_id, data)
+        return UserService.update_user(db, user_id, data, current_user)
 
     except UserNotFoundError as exc:
         raise HTTPException(
@@ -150,6 +150,12 @@ def update_user(
     except UserAlreadyExistsError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc)
+        )
+
+    except UserPermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc)
         )
 
@@ -177,12 +183,18 @@ def change_user_status(
             db=db,
             user_id=user_id,
             is_active=data.is_active,
-            current_user_id=current_user.id,
+            current_user=current_user,
         )
 
     except UserNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc)
+        )
+
+    except UserPermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc)
         )
 

@@ -85,6 +85,19 @@ class UserService:
 
         return False
 
+    @staticmethod
+    def _ensure_can_modify(current_user: User, target: User) -> None:
+        """Un administrador no puede modificar a otro administrador
+        (sí puede editar su propia cuenta)."""
+        if (
+            current_user.role == Roles.ADMINISTRADOR
+            and target.role == Roles.ADMINISTRADOR
+            and target.id != current_user.id
+        ):
+            raise UserPermissionError(
+                "Un administrador no puede modificar a otro administrador."
+            )
+
     # ------------------------------------------------------------------
     # Crear
     # ------------------------------------------------------------------
@@ -232,6 +245,7 @@ class UserService:
         db: Session,
         user_id: int,
         data: UserUpdate,
+        current_user: User,
     ) -> User:
 
         user = UserService.get_user(db, user_id)
@@ -240,6 +254,8 @@ class UserService:
             raise UserServiceError(
                 "No se puede modificar el SUPER_ADMIN desde este módulo."
             )
+
+        UserService._ensure_can_modify(current_user, user)
 
         changes = data.model_dump(exclude_unset=True)
 
@@ -282,7 +298,7 @@ class UserService:
         db: Session,
         user_id: int,
         is_active: bool,
-        current_user_id: int,
+        current_user: User,
     ) -> User:
 
         user = UserService.get_user(db, user_id)
@@ -292,7 +308,9 @@ class UserService:
                 "No se puede cambiar el estado del SUPER_ADMIN."
             )
 
-        if user.id == current_user_id and not is_active:
+        UserService._ensure_can_modify(current_user, user)
+
+        if user.id == current_user.id and not is_active:
             raise UserServiceError(
                 "No puedes desactivar tu propia cuenta."
             )

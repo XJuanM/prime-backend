@@ -1,6 +1,7 @@
 from app.models.usuarios import User
 from app.models.UserSession import UserSession
 from app.models.rutinas import Rutinas
+from app.models.dietas import Dieta
 from app.models.ejercicios import Ejercicio
 from app.models.alimentos import Alimento
 from app.domain.enums.user_role import Roles
@@ -10,6 +11,9 @@ from app.models.membresias import Membresias, Membresias_periodo
 from app.models.asignacion_membresias import MembershipAssignment, MembershipAssignmentStatus
 from app.models.password_reset_code import PasswordResetCode
 from app.models.reportes import Reporte, ReporteTipo
+from app.models.inventario import InventarioEstado, Inventario
+from app.models.progreso import ProgressRecord
+from app.models.clases import Clase
 
 __all__ = [
     "User",
@@ -27,4 +31,6 @@ __all__ = [
     "PasswordResetCode",
     "Reporte",
     "ReporteTipo",
+    "ProgressRecord",
+    "Clase"
 ]
