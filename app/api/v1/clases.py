@@ -15,26 +15,32 @@ from app.schemas.clases import (
 from app.services.clase_service import ClaseNotFoundError, ClaseService
 
 
-def require_roles(*allowed: Roles):
+def require_roles(
+    *allowed: Roles,
+    detail: str = "No tienes permisos para gestionar las clases.",
+):
     """Dependencia que solo deja pasar a los roles indicados."""
 
     def checker(current_user: User = Depends(get_current_user)) -> User:
         if current_user.role not in allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="No tienes permisos para gestionar las clases.",
+                detail=detail,
             )
         return current_user
 
     return checker
 
 
-# Consultar: administradores y entrenadores.
-# Crear, editar y eliminar: solo administradores.
-can_read = require_roles(
-    Roles.SUPER_ADMIN, Roles.ADMINISTRADOR, Roles.ENTRENADOR, Roles.CLIENTE
+# Consultar, crear y editar: administradores y entrenadores.
+# Eliminar: solo administradores.
+can_read = require_roles(Roles.SUPER_ADMIN, Roles.ADMINISTRADOR, Roles.ENTRENADOR)
+can_write = require_roles(Roles.SUPER_ADMIN, Roles.ADMINISTRADOR, Roles.ENTRENADOR)
+can_delete = require_roles(
+    Roles.SUPER_ADMIN,
+    Roles.ADMINISTRADOR,
+    detail="Solo un administrador puede eliminar clases.",
 )
-can_write = require_roles(Roles.SUPER_ADMIN, Roles.ADMINISTRADOR)
 
 
 router = APIRouter(
@@ -124,7 +130,7 @@ def update_clase(
     "/{cod_clase}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Eliminar clase",
-    dependencies=[Depends(can_write)],
+    dependencies=[Depends(can_delete)],
 )
 def delete_clase(cod_clase: int, db: Session = Depends(get_db)):
     try:

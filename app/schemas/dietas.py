@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -28,3 +30,17 @@ class DietaOut(DietaBase):
 
     cod_dieta: int
     id_usuario: int
+
+
+# --- Asignación dieta <-> cliente ---------------------------------------------
+class AsignacionCreate(BaseModel):
+    id_cliente: int = Field(gt=0)
+
+
+class AsignacionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    cod_asignacion: int
+    cod_dieta: int
+    id_cliente: int
+    fecha_asignacion: datetime

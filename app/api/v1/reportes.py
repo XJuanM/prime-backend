@@ -23,9 +23,8 @@ from app.services.reporte_service import (
     ReporteService,
 )
 
-# Roles con acceso al módulo de reportes. Agrega Roles.ENTRENADOR si los
-# entrenadores también deben consultarlos.
-ROLES_PERMITIDOS = {Roles.SUPER_ADMIN, Roles.ADMINISTRADOR}
+# Roles con acceso al módulo de reportes (listar, generar, descargar y eliminar).
+ROLES_PERMITIDOS = {Roles.SUPER_ADMIN, Roles.ADMINISTRADOR, Roles.ENTRENADOR}
 
 
 def require_reportes_access(

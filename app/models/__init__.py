@@ -14,6 +14,7 @@ from app.models.reportes import Reporte, ReporteTipo
 from app.models.inventario import InventarioEstado, Inventario
 from app.models.progreso import ProgressRecord
 from app.models.clases import Clase
+from app.models.dietas_asignadas import DietaAsignada
 
 __all__ = [
     "User",
@@ -32,5 +33,6 @@ __all__ = [
     "Reporte",
     "ReporteTipo",
     "ProgressRecord",
-    "Clase"
+    "Clase",
+    ""
 ]
