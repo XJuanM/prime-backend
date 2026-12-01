@@ -34,5 +34,5 @@ __all__ = [
     "ReporteTipo",
     "ProgressRecord",
     "Clase",
-    ""
+    "DietaAsignada"
 ]
