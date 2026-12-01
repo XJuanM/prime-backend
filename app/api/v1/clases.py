@@ -31,7 +31,9 @@ def require_roles(*allowed: Roles):
 
 # Consultar: administradores y entrenadores.
 # Crear, editar y eliminar: solo administradores.
-can_read = require_roles(Roles.SUPER_ADMIN, Roles.ADMINISTRADOR, Roles.ENTRENADOR)
+can_read = require_roles(
+    Roles.SUPER_ADMIN, Roles.ADMINISTRADOR, Roles.ENTRENADOR, Roles.CLIENTE
+)
 can_write = require_roles(Roles.SUPER_ADMIN, Roles.ADMINISTRADOR)
 
 

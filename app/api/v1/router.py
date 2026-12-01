@@ -10,7 +10,8 @@ from app.api.v1 import (
     progress,
     reportes,
     rutinas,
-    clases
+    clases,
+    mi_membresia
 )
 from app.api.v1.auth import router as auth_router
 from app.api.v1.password_reset import router as password_reset_router
@@ -31,3 +32,4 @@ api_router.include_router(profile.router)
 api_router.include_router(progress.router)
 api_router.include_router(reportes.router)
 api_router.include_router(clases.router)
+api_router.include_router(mi_membresia.router)
