@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.v1.membresias import require_admin  # ajusta el import a tu nombre real de módulo
+from app.api.v1.membresias import require_staff
 from app.infrastructure.database.session import get_db
 from app.schemas.membership_assignament import (
     MembershipAssignmentCreate,
     MembershipAssignmentResponse,
+    UserMembershipSummary,
 )
 from app.services.membership_assignament_service import (
     ActiveAssignmentExistsError,
@@ -17,7 +18,7 @@ from app.services.membership_assignament_service import (
 router = APIRouter(
     prefix="/asignaciones-membresia",
     tags=["Asignación de membresías"],
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_staff)],
 )
 
 
@@ -40,3 +41,12 @@ def assign_membership(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except ActiveAssignmentExistsError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc))
+
+@router.get(
+    "/actuales",
+    response_model=list[UserMembershipSummary],
+    summary="Membresía actual de cada usuario",
+)
+def list_current_memberships(db: Session = Depends(get_db)):
+    """Una fila por usuario con su membresía más relevante (vigente, próxima, vencida...)."""
+    return MembershipAssignmentService.list_current_by_user(db)

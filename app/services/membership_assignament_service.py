@@ -9,7 +9,7 @@ from app.models.asignacion_membresias import (
 )
 from app.models.membresias import Membresias
 from app.models.usuarios import User
-from app.schemas.membership_assignment import MembershipAssignmentCreate
+from app.schemas.membership_assignament import MembershipAssignmentCreate
 
 
 class AssignmentError(Exception):
@@ -87,3 +87,76 @@ class MembershipAssignmentService:
 
         db.refresh(assignment)
         return assignment
+
+    # ------------------------------------------------ Membresía actual por usuario
+    # Orden de relevancia: si hay una vigente se muestra esa; si no, la próxima, etc.
+    _RANGO_SITUACION = {
+        "vigente": 0,
+        "proxima": 1,
+        "suspendida": 2,
+        "vencida": 3,
+        "cancelada": 4,
+    }
+
+    @staticmethod
+    def _situacion(assignment, today: date) -> str:
+        if assignment.status == MembershipAssignmentStatus.CANCELADA:
+            return "cancelada"
+        if assignment.status == MembershipAssignmentStatus.SUSPENDIDA:
+            return "suspendida"
+        if (
+            assignment.status == MembershipAssignmentStatus.VENCIDA
+            or assignment.end_date < today
+        ):
+            return "vencida"
+        if assignment.start_date > today:
+            return "proxima"
+        return "vigente"
+
+    @staticmethod
+    def pick_current_by_user(rows, today: date) -> list[dict]:
+        """rows: iterable de (asignación, membresía). Devuelve una fila por usuario."""
+        best: dict[int, tuple] = {}
+        for assignment, membership in rows:
+            situacion = MembershipAssignmentService._situacion(assignment, today)
+            # Menor rango = más relevante; a igual rango, la de inicio más reciente.
+            clave = (
+                MembershipAssignmentService._RANGO_SITUACION[situacion],
+                -assignment.start_date.toordinal(),
+                -assignment.id,
+            )
+            actual = best.get(assignment.user_id)
+            if actual is None or clave < actual[0]:
+                best[assignment.user_id] = (clave, assignment, membership, situacion)
+
+        resultado = []
+        for _, assignment, membership, situacion in best.values():
+            resultado.append(
+                {
+                    "user_id": assignment.user_id,
+                    "assignment_id": assignment.id,
+                    "membership_id": membership.id,
+                    "membership_name": membership.name,
+                    "period": membership.period,
+                    "start_date": assignment.start_date,
+                    "end_date": assignment.end_date,
+                    "status": assignment.status,
+                    "situacion": situacion,
+                    "days_left": (
+                        (assignment.end_date - today).days
+                        if situacion == "vigente"
+                        else None
+                    ),
+                }
+            )
+        return resultado
+
+    @staticmethod
+    def list_current_by_user(db: Session, today: date | None = None) -> list[dict]:
+        today = today or date.today()
+        rows = db.execute(
+            select(MembershipAssignment, Membresias).join(
+                Membresias, Membresias.id == MembershipAssignment.membership_id
+            )
+        ).all()
+        return MembershipAssignmentService.pick_current_by_user(rows, today)

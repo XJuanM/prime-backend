@@ -1,7 +1,7 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from sqlalchemy.orm.attributes import flag_modified
 
+from app.models.detalle_rutina import DetalleRutina
 from app.models.ejercicios import Ejercicio
 from app.models.rutinas import Rutinas
 from app.models.usuarios import User
@@ -33,6 +33,10 @@ class EjercicioNotFoundError(RutinaError):
 
 
 class EjercicioAlreadyAssignedError(RutinaError):
+    pass
+
+
+class EjercicioNotInRutinaError(RutinaError):
     pass
 
 
@@ -100,7 +104,6 @@ class RutinaService:
             nombre=data.nombre,
             objetivo=data.objetivo,
             id_usuario=data.id_usuario,
-            ejercicios=[],
         )
 
         try:
@@ -144,6 +147,8 @@ class RutinaService:
 
     @staticmethod
     def delete_rutina(db: Session, cod_rutina: int) -> None:
+        # Solo se borran la rutina y sus vínculos (detalle_rutina).
+        # Los ejercicios del catálogo no se tocan.
         rutina = RutinaService.get_rutina(db, cod_rutina)
         try:
             db.delete(rutina)
@@ -157,8 +162,8 @@ class RutinaService:
         db: Session, cod_rutina: int, data: RutinaEjerciciosAssign
     ) -> Rutinas:
         rutina = RutinaService.get_rutina(db, cod_rutina)
-        current_list = list(rutina.ejercicios or [])
-        existing_ids = {item["ejercicio_id"] for item in current_list}
+        asignados = {d.id_ejercicio for d in rutina.detalles}
+        nuevos: list[DetalleRutina] = []
 
         for item in data.ejercicios:
             ejercicio = db.get(Ejercicio, item.ejercicio_id)
@@ -167,28 +172,62 @@ class RutinaService:
                     f"El ejercicio con id {item.ejercicio_id} no existe."
                 )
 
-            if item.ejercicio_id in existing_ids:
+            if item.ejercicio_id in asignados:
                 raise EjercicioAlreadyAssignedError(
                     f"El ejercicio '{ejercicio.nombre}' ya está asignado a esta rutina."
                 )
 
-            existing_ids.add(item.ejercicio_id)
-            current_list.append(
-                {
-                    "ejercicio_id": item.ejercicio_id,
-                    "nombre_ejercicio": ejercicio.nombre,
-                    "grupo_muscular": ejercicio.musculo_enfoque,  # <-- Cambia esta línea
-                    "series": item.series,
-                    "repeticiones": item.repeticiones,
-                    "descanso_segundos": item.descanso_segundos,
-                    "orden": item.orden,
-                    "notas": item.notas,
-                }
+            asignados.add(item.ejercicio_id)
+            nuevos.append(
+                DetalleRutina(
+                    id_ejercicio=item.ejercicio_id,
+                    series=item.series,
+                    repeticiones=item.repeticiones,
+                    descanso_segundos=item.descanso_segundos,
+                    peso=item.peso,
+                    orden=item.orden,
+                    notas=item.notas,
+                )
             )
 
-        current_list.sort(key=lambda x: x.get("orden", 1))
-        rutina.ejercicios = current_list
-        flag_modified(rutina, "ejercicios")
+        rutina.detalles.extend(nuevos)
+
+        # Ordenar por el "orden" pedido y renumerar 1..n (sin huecos ni repetidos).
+        # El sort es estable: a igual "orden", los ya existentes van primero.
+        for idx, detalle in enumerate(
+            sorted(rutina.detalles, key=lambda d: d.orden), start=1
+        ):
+            detalle.orden = idx
+
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        db.refresh(rutina)
+        return rutina
+
+    @staticmethod
+    def remove_ejercicio(
+        db: Session, cod_rutina: int, ejercicio_id: int
+    ) -> Rutinas:
+        rutina = RutinaService.get_rutina(db, cod_rutina)
+
+        detalle = next(
+            (d for d in rutina.detalles if d.id_ejercicio == ejercicio_id), None
+        )
+        if detalle is None:
+            raise EjercicioNotInRutinaError(
+                "Ese ejercicio no está asignado a esta rutina."
+            )
+
+        # Solo se borra el vínculo; el ejercicio sigue en el catálogo.
+        rutina.detalles.remove(detalle)
+
+        # Reordenar para no dejar huecos en "orden"
+        for idx, restante in enumerate(rutina.detalles, start=1):
+            restante.orden = idx
 
         try:
             db.commit()

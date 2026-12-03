@@ -1,6 +1,7 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.detalle_rutina import DetalleRutina
 from app.models.ejercicios import Ejercicio
 from app.schemas.ejercicio import EjercicioCreate, EjercicioUpdate
 
@@ -11,6 +12,10 @@ class EjercicioNotFoundError(Exception):
 
 class EjercicioNameExistsError(Exception):
     """Se lanza cuando ya existe un ejercicio con ese mismo nombre."""
+
+
+class EjercicioInUseError(Exception):
+    """Se lanza cuando el ejercicio forma parte de una o más rutinas."""
 
 
 class EjercicioService:
@@ -107,5 +112,17 @@ class EjercicioService:
     @staticmethod
     def delete_ejercicio(db: Session, ejercicio_id: int) -> None:
         ejercicio = EjercicioService.get_ejercicio(db, ejercicio_id)
+
+        en_uso = db.scalar(
+            select(func.count())
+            .select_from(DetalleRutina)
+            .where(DetalleRutina.id_ejercicio == ejercicio_id)
+        ) or 0
+        if en_uso:
+            raise EjercicioInUseError(
+                f"No se puede eliminar '{ejercicio.nombre}': está en {en_uso} "
+                f"{'rutina' if en_uso == 1 else 'rutinas'}. Quítalo de ellas primero."
+            )
+
         db.delete(ejercicio)
         db.commit()

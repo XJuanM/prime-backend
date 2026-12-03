@@ -3,10 +3,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.enums.user_role import Roles
+from app.models.alimentos import Alimento
+from app.models.detalle_dieta import DetalleDieta
 from app.models.dietas import Dieta
 from app.models.dietas_asignadas import DietaAsignada
 from app.models.usuarios import User
-from app.schemas.dietas import DietaCreate, DietaUpdate
+from app.schemas.dietas import DietaAlimentoCreate, DietaCreate, DietaUpdate
 
 
 class DietaNoEncontrada(Exception):
@@ -22,6 +24,18 @@ class DietaYaAsignada(Exception):
 
 
 class AsignacionNoEncontrada(Exception):
+    pass
+
+
+class AlimentoNoEncontrado(Exception):
+    pass
+
+
+class AlimentoYaEnDieta(Exception):
+    pass
+
+
+class DetalleNoEncontrado(Exception):
     pass
 
 
@@ -118,4 +132,77 @@ def desasignar(db: Session, cod_dieta: int, id_usuario: int, id_cliente: int) ->
     if asignacion is None:
         raise AsignacionNoEncontrada()
     db.delete(asignacion)
+    db.commit()
+
+
+# --- Alimentos de la dieta -----------------------------------------------------
+def _detalle_a_salida(detalle: DetalleDieta, alimento: Alimento) -> dict:
+    """Los totales se calculan con los valores actuales del catálogo."""
+    return {
+        "cod_detalled": detalle.cod_detalled,
+        "cod_dieta": detalle.cod_dieta,
+        "id_alimento": detalle.id_alimento,
+        "alimento_nombre": alimento.nombre,
+        "cantidad": detalle.cantidad,
+        "caloriastotales": round(detalle.cantidad * alimento.calorias, 2),
+        "proteinastotales": round(detalle.cantidad * alimento.proteinas, 2),
+    }
+
+
+def listar_alimentos(db: Session, cod_dieta: int, id_usuario: int) -> list[dict]:
+    obtener(db, cod_dieta, id_usuario)  # valida que la dieta sea del entrenador
+    filas = db.execute(
+        select(DetalleDieta, Alimento)
+        .join(Alimento, Alimento.id_alimento == DetalleDieta.id_alimento)
+        .where(DetalleDieta.cod_dieta == cod_dieta)
+        .order_by(DetalleDieta.cod_detalled)
+    ).all()
+    return [_detalle_a_salida(detalle, alimento) for detalle, alimento in filas]
+
+
+def agregar_alimento(
+    db: Session, cod_dieta: int, id_usuario: int, data: DietaAlimentoCreate
+) -> dict:
+    obtener(db, cod_dieta, id_usuario)
+
+    alimento = db.get(Alimento, data.id_alimento)
+    if alimento is None:
+        raise AlimentoNoEncontrado()
+
+    ya_existe = db.scalar(
+        select(DetalleDieta.cod_detalled).where(
+            DetalleDieta.cod_dieta == cod_dieta,
+            DetalleDieta.id_alimento == alimento.id_alimento,
+        )
+    )
+    if ya_existe is not None:
+        raise AlimentoYaEnDieta()
+
+    detalle = DetalleDieta(
+        cod_dieta=cod_dieta,
+        id_alimento=alimento.id_alimento,
+        cantidad=data.cantidad,
+    )
+    try:
+        db.add(detalle)
+        db.commit()
+    except IntegrityError:  # doble clic / petición concurrente
+        db.rollback()
+        raise AlimentoYaEnDieta()
+
+    db.refresh(detalle)
+    return _detalle_a_salida(detalle, alimento)
+
+
+def quitar_alimento(db: Session, cod_dieta: int, id_usuario: int, cod_detalled: int) -> None:
+    obtener(db, cod_dieta, id_usuario)
+    detalle = db.scalar(
+        select(DetalleDieta).where(
+            DetalleDieta.cod_detalled == cod_detalled,
+            DetalleDieta.cod_dieta == cod_dieta,
+        )
+    )
+    if detalle is None:
+        raise DetalleNoEncontrado()
+    db.delete(detalle)
     db.commit()

@@ -1,9 +1,11 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.asignacion_membresias import MembershipAssignmentStatus
+from app.models.membresias import Membresias_periodo
 
 
 class MembershipAssignmentCreate(BaseModel):
@@ -31,3 +33,19 @@ class MembershipAssignmentResponse(BaseModel):
     notes: str | None
     created_at: datetime
     updated_at: datetime
+
+class UserMembershipSummary(BaseModel):
+    """Membresía más relevante de un usuario (para mostrarla en listados)."""
+
+    user_id: int
+    assignment_id: int
+    membership_id: int
+    membership_name: str
+    period: Membresias_periodo
+    start_date: date
+    end_date: date
+    status: MembershipAssignmentStatus
+    # Calculada con la fecha de hoy del servidor.
+    situacion: Literal["vigente", "proxima", "suspendida", "vencida", "cancelada"]
+    # Días que le quedan (solo si está vigente).
+    days_left: int | None = None

@@ -74,14 +74,41 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
     )
 
 
+STAFF_ROLES_NORMALIZED = ADMIN_ROLES_NORMALIZED | {"entrenador", "trainer"}
+
+
+def require_staff(current_user: User = Depends(get_current_user)) -> User:
+    """Administradores, super administradores y entrenadores."""
+    role = current_user.role
+    candidates = {
+        _normalize_role(role),
+        _normalize_role(getattr(role, "name", None)),
+    }
+    is_super_admin = getattr(current_user, "super_admin_slot", None) == 1
+
+    if is_super_admin or candidates & STAFF_ROLES_NORMALIZED:
+        return current_user
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="No tienes permisos para consultar membresías.",
+    )
+
+
+# Sin dependencia a nivel de router: cada ruta declara la suya.
+# Listar planes lo puede hacer el personal; todo lo demás sigue siendo solo admin.
 router = APIRouter(
     prefix="/membresias",
     tags=["Membresías"],
-    dependencies=[Depends(require_admin)],
 )
 
 
-@router.get("", response_model=MembershipListResponse, summary="Listar membresías")
+@router.get(
+    "",
+    response_model=MembershipListResponse,
+    summary="Listar membresías",
+    dependencies=[Depends(require_staff)],
+)
 def list_memberships(
     search: str | None = Query(default=None, max_length=100),
     is_active: bool | None = None,
@@ -107,7 +134,12 @@ def list_memberships(
     )
 
 
-@router.get("/{membership_id}", response_model=MembershipResponse, summary="Consultar membresía")
+@router.get(
+    "/{membership_id}",
+    response_model=MembershipResponse,
+    summary="Consultar membresía",
+    dependencies=[Depends(require_admin)],
+)
 def get_membership(
     membership_id: int,
     db: Session = Depends(get_db),
@@ -123,6 +155,7 @@ def get_membership(
 
 @router.post(
     "",
+    dependencies=[Depends(require_admin)],
     response_model=MembershipResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Crear membresía",
@@ -140,7 +173,12 @@ def create_membership(
         )
 
 
-@router.patch("/{membership_id}", response_model=MembershipResponse, summary="Actualizar membresía")
+@router.patch(
+    "/{membership_id}",
+    response_model=MembershipResponse,
+    summary="Actualizar membresía",
+    dependencies=[Depends(require_admin)],
+)
 def update_membership(
     membership_id: int,
     data: MembershipUpdate,
@@ -159,7 +197,12 @@ def update_membership(
         )
 
 
-@router.delete("/{membership_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Eliminar membresía")
+@router.delete(
+    "/{membership_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Eliminar membresía",
+    dependencies=[Depends(require_admin)],
+)
 def delete_membership(
     membership_id: int,
     db: Session = Depends(get_db),
@@ -181,6 +224,7 @@ def delete_membership(
 
 @router.post(
     "/{membership_id}/asignaciones",
+    dependencies=[Depends(require_admin)],
     response_model=AssignmentResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Asignar membresía a un cliente",

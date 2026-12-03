@@ -44,3 +44,19 @@ class AsignacionOut(BaseModel):
     cod_dieta: int
     id_cliente: int
     fecha_asignacion: datetime
+
+
+# --- Alimentos de una dieta -----------------------------------------------------
+class DietaAlimentoCreate(BaseModel):
+    id_alimento: int = Field(gt=0)
+    cantidad: float = Field(gt=0, le=100000)
+
+
+class DietaAlimentoOut(BaseModel):
+    cod_detalled: int
+    cod_dieta: int
+    id_alimento: int
+    alimento_nombre: str
+    cantidad: float
+    caloriastotales: float
+    proteinastotales: float

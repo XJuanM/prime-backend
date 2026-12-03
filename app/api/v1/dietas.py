@@ -13,6 +13,8 @@ from app.models.usuarios import User
 from app.schemas.dietas import (
     AsignacionCreate,
     AsignacionOut,
+    DietaAlimentoCreate,
+    DietaAlimentoOut,
     DietaCreate,
     DietaOut,
     DietaUpdate,
@@ -137,3 +139,57 @@ def desasignar_dieta(
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_ENCONTRADA)
     except dietas.AsignacionNoEncontrada:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "El cliente no tiene esta dieta asignada")
+
+
+# Listar los alimentos de una dieta (con calorías y proteínas totales)
+@router.get("/{cod_dieta}/alimentos", response_model=list[DietaAlimentoOut])
+def listar_alimentos_de_dieta(
+    cod_dieta: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        return dietas.listar_alimentos(db, cod_dieta, user.id_usuario)
+    except dietas.DietaNoEncontrada:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_ENCONTRADA)
+
+
+# Agregar un alimento a una dieta
+@router.post(
+    "/{cod_dieta}/alimentos",
+    response_model=DietaAlimentoOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def agregar_alimento_a_dieta(
+    cod_dieta: int,
+    data: DietaAlimentoCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        return dietas.agregar_alimento(db, cod_dieta, user.id_usuario, data)
+    except dietas.DietaNoEncontrada:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_ENCONTRADA)
+    except dietas.AlimentoNoEncontrado:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Alimento no encontrado")
+    except dietas.AlimentoYaEnDieta:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ese alimento ya está en la dieta")
+
+
+# Quitar un alimento de una dieta
+@router.delete(
+    "/{cod_dieta}/alimentos/{cod_detalled}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def quitar_alimento_de_dieta(
+    cod_dieta: int,
+    cod_detalled: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        dietas.quitar_alimento(db, cod_dieta, user.id_usuario, cod_detalled)
+    except dietas.DietaNoEncontrada:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_ENCONTRADA)
+    except dietas.DetalleNoEncontrado:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "El alimento no está en esta dieta")

@@ -17,6 +17,7 @@ class RutinaEjercicioItem(BaseModel):
     series: int = Field(default=3, ge=1, le=20)
     repeticiones: str = Field(default="12", min_length=1, max_length=30)
     descanso_segundos: int | None = Field(default=60, ge=0, le=600)
+    peso: float | None = Field(default=None, ge=0, le=1000)
     orden: int = Field(default=1, ge=1)
     notas: str | None = Field(default=None, max_length=255)
 
@@ -32,6 +33,7 @@ class RutinaEjercicioResponse(BaseModel):
     series: int
     repeticiones: str
     descanso_segundos: int | None = None
+    peso: float | None = None
     orden: int
     notas: str | None = None
 

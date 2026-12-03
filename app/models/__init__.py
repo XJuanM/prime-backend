@@ -15,6 +15,8 @@ from app.models.inventario import InventarioEstado, Inventario
 from app.models.progreso import ProgressRecord
 from app.models.clases import Clase
 from app.models.dietas_asignadas import DietaAsignada
+from app.models.detalle_dieta import DetalleDieta
+from app.models.detalle_rutina import DetalleRutina
 
 __all__ = [
     "User",

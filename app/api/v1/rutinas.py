@@ -16,6 +16,7 @@ from app.schemas.rutina import (
 from app.services.rutina_service import (
     EjercicioAlreadyAssignedError,
     EjercicioNotFoundError,
+    EjercicioNotInRutinaError,
     RutinaNameExistsError,
     RutinaNotFoundError,
     RutinaService,
@@ -186,6 +187,33 @@ def assign_ejercicios_to_rutina(
     except EjercicioAlreadyAssignedError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        )
+
+
+# RF-020.1: Quitar un ejercicio de una rutina
+@router.delete(
+    "/{cod_rutina}/ejercicios/{ejercicio_id}",
+    response_model=RutinaResponse,
+    dependencies=[Depends(require_staff)],
+)
+def remove_ejercicio_from_rutina(
+    cod_rutina: int,
+    ejercicio_id: int,
+    db: Session = Depends(get_db),
+):
+    """Quita un ejercicio de una rutina."""
+    try:
+        rutina = RutinaService.remove_ejercicio(db, cod_rutina, ejercicio_id)
+        return RutinaResponse(
+            cod_rutina=rutina.cod_rutina,
+            id_usuario=rutina.id_usuario,
+            nombre=rutina.nombre,
+            objetivo=rutina.objetivo,
+            ejercicios=rutina.ejercicios or [],
+        )
+    except (RutinaNotFoundError, EjercicioNotInRutinaError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
         )
 
 

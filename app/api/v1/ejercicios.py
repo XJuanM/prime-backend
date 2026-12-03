@@ -9,6 +9,7 @@ from app.schemas.ejercicio import (
     EjercicioUpdate,
 )
 from app.services.ejercicio_service import (
+    EjercicioInUseError,
     EjercicioNameExistsError,
     EjercicioNotFoundError,
     EjercicioService,
@@ -107,6 +108,10 @@ def delete_ejercicio(
     except EjercicioNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        )
+    except EjercicioInUseError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
         )
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
