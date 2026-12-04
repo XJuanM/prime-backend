@@ -4,9 +4,9 @@ password_hasher =  PasswordHash.recommended ()
 
 def hash_password(password:  str) -> str:
 
-    if len(password) < 12:
+    if len(password) < 8:
         raise ValueError(
-            "La contraseña debe de tener al menos 12 caracteres."
+            "La contraseña debe de tener al menos 8 caracteres."
         )
 
     return password_hasher.hash(password)
