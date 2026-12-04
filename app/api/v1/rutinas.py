@@ -2,17 +2,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user
-from app.api.v1.membresias import _normalize_role
 from app.infrastructure.database.session import get_db
 from app.models.usuarios import User
 from app.schemas.rutina import (
     RutinaAssignClient,
     RutinaCreate,
+    RutinaEjercicioUpdate,
     RutinaEjerciciosAssign,
     RutinaListResponse,
     RutinaResponse,
     RutinaUpdate,
 )
+from app.services.role_helpers import is_client, is_staff
 from app.services.rutina_service import (
     EjercicioAlreadyAssignedError,
     EjercicioNotFoundError,
@@ -23,25 +24,9 @@ from app.services.rutina_service import (
     UserNotFoundError,
 )
 
-STAFF_ROLES_NORMALIZED = {
-    "superadministrador",
-    "superadmin",
-    "administrador",
-    "admin",
-    "entrenador",
-    "trainer",
-}
-
-
 def require_staff(current_user: User = Depends(get_current_user)) -> User:
-    role = current_user.role
-    candidates = {
-        _normalize_role(role),
-        _normalize_role(getattr(role, "name", None)),
-    }
-    is_super_admin = getattr(current_user, "super_admin_slot", None) == 1
-
-    if is_super_admin or candidates & STAFF_ROLES_NORMALIZED:
+    """Administradores, super administradores y entrenadores."""
+    if is_staff(current_user):
         return current_user
 
     raise HTTPException(
@@ -67,7 +52,7 @@ def list_rutinas(
     db: Session = Depends(get_db),
 ):
     """Lista rutinas. Si el usuario es cliente, solo ve sus rutinas asignadas."""
-    if _normalize_role(current_user.role) == "cliente":
+    if is_client(current_user):
         id_usuario = current_user.id_usuario
 
     items, total = RutinaService.list_rutinas(
@@ -110,7 +95,7 @@ def get_rutina(
         )
 
     if (
-        _normalize_role(current_user.role) == "cliente"
+        is_client(current_user)
         and rutina.id_usuario != current_user.id_usuario
     ):
         raise HTTPException(
@@ -190,20 +175,52 @@ def assign_ejercicios_to_rutina(
         )
 
 
-# RF-020.1: Quitar un ejercicio de una rutina
+# Editar un ejercicio de la rutina (por ejemplo, moverlo a otro día)
+@router.patch(
+    "/{cod_rutina}/ejercicios/{cod_detalle}",
+    response_model=RutinaResponse,
+    dependencies=[Depends(require_staff)],
+)
+def update_ejercicio_of_rutina(
+    cod_rutina: int,
+    cod_detalle: int,
+    data: RutinaEjercicioUpdate,
+    db: Session = Depends(get_db),
+):
+    """Actualiza parcialmente un ejercicio de la rutina (día, series, peso...)."""
+    try:
+        rutina = RutinaService.update_ejercicio(db, cod_rutina, cod_detalle, data)
+        return RutinaResponse(
+            cod_rutina=rutina.cod_rutina,
+            id_usuario=rutina.id_usuario,
+            nombre=rutina.nombre,
+            objetivo=rutina.objetivo,
+            ejercicios=rutina.ejercicios or [],
+        )
+    except (RutinaNotFoundError, EjercicioNotInRutinaError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        )
+    except EjercicioAlreadyAssignedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        )
+
+
+# RF-020.1: Quitar un ejercicio de una rutina (se identifica por el id del detalle)
 @router.delete(
-    "/{cod_rutina}/ejercicios/{ejercicio_id}",
+    "/{cod_rutina}/ejercicios/{cod_detalle}",
     response_model=RutinaResponse,
     dependencies=[Depends(require_staff)],
 )
 def remove_ejercicio_from_rutina(
     cod_rutina: int,
-    ejercicio_id: int,
+    cod_detalle: int,
     db: Session = Depends(get_db),
 ):
     """Quita un ejercicio de una rutina."""
     try:
-        rutina = RutinaService.remove_ejercicio(db, cod_rutina, ejercicio_id)
+        rutina = RutinaService.remove_ejercicio(db, cod_rutina, cod_detalle)
         return RutinaResponse(
             cod_rutina=rutina.cod_rutina,
             id_usuario=rutina.id_usuario,

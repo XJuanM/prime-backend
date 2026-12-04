@@ -1,9 +1,8 @@
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models.asignacion_membresias import MembershipAssignmentStatus
 from app.models.membresias import Membresias_periodo
 
 # Campos que no admiten NULL en la base de datos.
@@ -72,26 +71,3 @@ class MembershipListResponse(BaseModel):
     total: int
     page: int
     page_size: int
-
-
-class AssignmentCreate(BaseModel):
-    user_id: int
-    start_date: date | None = None  # por defecto, hoy
-    price_paid: Decimal | None = Field(
-        default=None, ge=0, max_digits=10, decimal_places=2
-    )  # por defecto, el precio del plan
-    notes: str | None = None
-
-
-class AssignmentResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    user_id: int
-    membership_id: int
-    start_date: date
-    end_date: date
-    status: MembershipAssignmentStatus
-    price_paid: Decimal
-    notes: str | None
-    created_at: datetime

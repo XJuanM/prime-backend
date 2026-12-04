@@ -1,20 +1,10 @@
-from datetime import date, timedelta
-
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models.asignacion_membresias import (
-    MembershipAssignment,
-    MembershipAssignmentStatus,
-)
+from app.models.asignacion_membresias import MembershipAssignment
 from app.models.membresias import Membresias, Membresias_periodo
-from app.models.usuarios import User
-from app.schemas.membership import (
-    AssignmentCreate,
-    MembershipCreate,
-    MembershipUpdate,
-)
+from app.schemas.membership import MembershipCreate, MembershipUpdate
 
 DEFAULT_DURATION_DAYS = {
     Membresias_periodo.MENSUAL: 30,
@@ -38,18 +28,6 @@ class MembershipNameExistsError(MembershipError):
 
 class MembershipInUseError(MembershipError):
     """La membresía tiene asignaciones y no se puede eliminar."""
-
-
-class UserNotFoundError(MembershipError):
-    pass
-
-
-class MembershipInactiveError(MembershipError):
-    pass
-
-
-class ActiveAssignmentExistsError(MembershipError):
-    pass
 
 
 class MembershipService:
@@ -195,55 +173,3 @@ class MembershipService:
         except Exception:
             db.rollback()
             raise
-
-    @staticmethod
-    def assign_membership(
-        db: Session, membership_id: int, data: AssignmentCreate
-    ) -> MembershipAssignment:
-        membership = MembershipService.get_membership(db, membership_id)
-        if not membership.is_active:
-            raise MembershipInactiveError("La membresía está inactiva.")
-
-        user = db.get(User, data.user_id)
-        if user is None:
-            raise UserNotFoundError("Cliente no encontrado.")
-
-        start = data.start_date or date.today()
-        end = start + timedelta(days=membership.duration_days)
-
-        overlapping = db.scalar(
-            select(MembershipAssignment.id)
-            .where(
-                MembershipAssignment.user_id == data.user_id,
-                MembershipAssignment.status == MembershipAssignmentStatus.ACTIVA,
-                MembershipAssignment.end_date >= start,
-                MembershipAssignment.start_date <= end,
-            )
-            .limit(1)
-        )
-        if overlapping is not None:
-            raise ActiveAssignmentExistsError(
-                "El cliente ya tiene una membresía activa en ese periodo."
-            )
-
-        assignment = MembershipAssignment(
-            user_id=data.user_id,
-            membership_id=membership.id,
-            start_date=start,
-            end_date=end,
-            status=MembershipAssignmentStatus.ACTIVA,
-            price_paid=(
-                data.price_paid if data.price_paid is not None else membership.price
-            ),
-            notes=data.notes,
-        )
-
-        try:
-            db.add(assignment)
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
-
-        db.refresh(assignment)
-        return assignment

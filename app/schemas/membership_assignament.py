@@ -46,6 +46,6 @@ class UserMembershipSummary(BaseModel):
     end_date: date
     status: MembershipAssignmentStatus
     # Calculada con la fecha de hoy del servidor.
-    situacion: Literal["vigente", "proxima", "suspendida", "vencida", "cancelada"]
+    situacion: Literal["vigente", "proxima", "suspendida", "vencida", "cancelada", "reemplazada"]
     # Días que le quedan (solo si está vigente).
     days_left: int | None = None

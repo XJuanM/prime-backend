@@ -137,20 +137,25 @@ def desasignar(db: Session, cod_dieta: int, id_usuario: int, id_cliente: int) ->
 
 # --- Alimentos de la dieta -----------------------------------------------------
 def _detalle_a_salida(detalle: DetalleDieta, alimento: Alimento) -> dict:
-    """Los totales se calculan con los valores actuales del catálogo."""
+    """Los totales se calculan con los valores actuales del catálogo.
+
+    El catálogo guarda calorías y proteínas por cada 100 g, y la cantidad de la
+    dieta está en gramos; por eso se escala con cantidad / 100.
+    """
+    factor = detalle.cantidad / 100
     return {
         "cod_detalled": detalle.cod_detalled,
         "cod_dieta": detalle.cod_dieta,
         "id_alimento": detalle.id_alimento,
         "alimento_nombre": alimento.nombre,
         "cantidad": detalle.cantidad,
-        "caloriastotales": round(detalle.cantidad * alimento.calorias, 2),
-        "proteinastotales": round(detalle.cantidad * alimento.proteinas, 2),
+        "caloriastotales": round(factor * alimento.calorias, 2),
+        "proteinastotales": round(factor * alimento.proteinas, 2),
     }
 
 
-def listar_alimentos(db: Session, cod_dieta: int, id_usuario: int) -> list[dict]:
-    obtener(db, cod_dieta, id_usuario)  # valida que la dieta sea del entrenador
+def _alimentos_de(db: Session, cod_dieta: int) -> list[dict]:
+    """Alimentos de una dieta, sin validar quién consulta (lo valida quien llama)."""
     filas = db.execute(
         select(DetalleDieta, Alimento)
         .join(Alimento, Alimento.id_alimento == DetalleDieta.id_alimento)
@@ -158,6 +163,11 @@ def listar_alimentos(db: Session, cod_dieta: int, id_usuario: int) -> list[dict]
         .order_by(DetalleDieta.cod_detalled)
     ).all()
     return [_detalle_a_salida(detalle, alimento) for detalle, alimento in filas]
+
+
+def listar_alimentos(db: Session, cod_dieta: int, id_usuario: int) -> list[dict]:
+    obtener(db, cod_dieta, id_usuario)  # valida que la dieta sea del entrenador
+    return _alimentos_de(db, cod_dieta)
 
 
 def agregar_alimento(
@@ -206,3 +216,28 @@ def quitar_alimento(db: Session, cod_dieta: int, id_usuario: int, cod_detalled: 
         raise DetalleNoEncontrado()
     db.delete(detalle)
     db.commit()
+
+
+# --- Vista del cliente ---------------------------------------------------------
+def listar_asignadas_a_cliente(
+    db: Session, id_cliente: int, skip: int, limit: int
+) -> list[Dieta]:
+    """Dietas que un entrenador le asignó a este cliente."""
+    stmt = (
+        select(Dieta)
+        .join(DietaAsignada, DietaAsignada.cod_dieta == Dieta.cod_dieta)
+        .where(DietaAsignada.id_cliente == id_cliente)
+        .order_by(DietaAsignada.fecha_asignacion.desc(), Dieta.cod_dieta.desc())
+        .offset(skip)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt).all())
+
+
+def listar_alimentos_de_asignada(
+    db: Session, cod_dieta: int, id_cliente: int
+) -> list[dict]:
+    """Alimentos de una dieta, solo si está asignada a este cliente."""
+    if _buscar_asignacion(db, cod_dieta, id_cliente) is None:
+        raise DietaNoEncontrada()  # no revela si la dieta existe pero es de otro
+    return _alimentos_de(db, cod_dieta)

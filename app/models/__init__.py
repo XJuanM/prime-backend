@@ -17,7 +17,8 @@ from app.models.clases import Clase
 from app.models.dietas_asignadas import DietaAsignada
 from app.models.detalle_dieta import DetalleDieta
 from app.models.detalle_rutina import DetalleRutina
-
+from app.models.renewal_request import RenewalStatus, RenewalRequest
+from app.models.inscripcion_clase import InscripcionClase
 __all__ = [
     "User",
     "UserSession",
@@ -36,5 +37,8 @@ __all__ = [
     "ReporteTipo",
     "ProgressRecord",
     "Clase",
-    "DietaAsignada"
+    "DietaAsignada",
+    "RenewalStatus",
+    "RenewalRequest",
+    "InscripcionClase"
 ]

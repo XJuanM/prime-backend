@@ -47,6 +47,11 @@ class ProfileService:
             for field, value in client_changes.items():
                 setattr(user.client_profile, field, value)
 
+                # La dirección vive también en usuarios.direccion, que es
+                # la que se lee primero en el GET.
+                if field == "address":
+                    user.direccion = value
+
         for field, value in changes.items():
             setattr(user, field, value)
 

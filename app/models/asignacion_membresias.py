@@ -24,6 +24,9 @@ class MembershipAssignmentStatus(str, Enum):
     VENCIDA = "VENCIDA"
     CANCELADA = "CANCELADA"
     SUSPENDIDA = "SUSPENDIDA"
+    CONGELADA = "CONGELADA"
+    # Membresía que se cerró porque el cliente la renovó antes de que venciera.
+    REEMPLAZADA = "REEMPLAZADA"
 
 
 class MembershipAssignment(Base):
@@ -79,6 +82,12 @@ class MembershipAssignment(Base):
         ),
         nullable=False,
         default=MembershipAssignmentStatus.ACTIVA,
+    )
+
+    # Día en que se congeló (solo mientras status == CONGELADA).
+    frozen_at: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
     )
 
     price_paid: Mapped[Decimal] = mapped_column(

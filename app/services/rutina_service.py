@@ -7,9 +7,20 @@ from app.models.rutinas import Rutinas
 from app.models.usuarios import User
 from app.schemas.rutina import (
     RutinaCreate,
+    RutinaEjercicioUpdate,
     RutinaEjerciciosAssign,
     RutinaUpdate,
 )
+
+NOMBRES_DIA = {
+    1: "lunes",
+    2: "martes",
+    3: "miércoles",
+    4: "jueves",
+    5: "viernes",
+    6: "sábado",
+    7: "domingo",
+}
 
 
 class RutinaError(Exception):
@@ -158,11 +169,34 @@ class RutinaService:
             raise
 
     @staticmethod
+    def _renumerar(detalles, prioritario=None) -> None:
+        """Numera "orden" de 1 a n dentro de cada día (sin huecos ni repetidos).
+
+        A igual "orden", los que ya estaban van antes; "prioritario" (el ejercicio
+        que se acaba de editar) gana los empates.
+        """
+        por_dia: dict[int, list[DetalleRutina]] = {}
+        for detalle in detalles:
+            por_dia.setdefault(detalle.dia, []).append(detalle)
+
+        for lista in por_dia.values():
+            lista.sort(key=lambda d: (d.orden, 0 if d is prioritario else 1))
+            for idx, detalle in enumerate(lista, start=1):
+                detalle.orden = idx
+
+    @staticmethod
+    def _ya_asignado(ejercicio_nombre: str, dia: int) -> EjercicioAlreadyAssignedError:
+        return EjercicioAlreadyAssignedError(
+            f"El ejercicio '{ejercicio_nombre}' ya está asignado el "
+            f"{NOMBRES_DIA[dia]} en esta rutina."
+        )
+
+    @staticmethod
     def assign_ejercicios(
         db: Session, cod_rutina: int, data: RutinaEjerciciosAssign
     ) -> Rutinas:
         rutina = RutinaService.get_rutina(db, cod_rutina)
-        asignados = {d.id_ejercicio for d in rutina.detalles}
+        asignados = {(d.dia, d.id_ejercicio) for d in rutina.detalles}
         nuevos: list[DetalleRutina] = []
 
         for item in data.ejercicios:
@@ -172,15 +206,15 @@ class RutinaService:
                     f"El ejercicio con id {item.ejercicio_id} no existe."
                 )
 
-            if item.ejercicio_id in asignados:
-                raise EjercicioAlreadyAssignedError(
-                    f"El ejercicio '{ejercicio.nombre}' ya está asignado a esta rutina."
-                )
+            clave = (item.dia, item.ejercicio_id)
+            if clave in asignados:
+                raise RutinaService._ya_asignado(ejercicio.nombre, item.dia)
 
-            asignados.add(item.ejercicio_id)
+            asignados.add(clave)
             nuevos.append(
                 DetalleRutina(
                     id_ejercicio=item.ejercicio_id,
+                    dia=item.dia,
                     series=item.series,
                     repeticiones=item.repeticiones,
                     descanso_segundos=item.descanso_segundos,
@@ -191,13 +225,58 @@ class RutinaService:
             )
 
         rutina.detalles.extend(nuevos)
+        RutinaService._renumerar(rutina.detalles)
 
-        # Ordenar por el "orden" pedido y renumerar 1..n (sin huecos ni repetidos).
-        # El sort es estable: a igual "orden", los ya existentes van primero.
-        for idx, detalle in enumerate(
-            sorted(rutina.detalles, key=lambda d: d.orden), start=1
-        ):
-            detalle.orden = idx
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        db.refresh(rutina)
+        return rutina
+
+    @staticmethod
+    def _buscar_detalle(rutina: Rutinas, cod_detalle: int) -> DetalleRutina:
+        detalle = next(
+            (d for d in rutina.detalles if d.cod_detalle == cod_detalle), None
+        )
+        if detalle is None:
+            raise EjercicioNotInRutinaError(
+                "Ese ejercicio no está asignado a esta rutina."
+            )
+        return detalle
+
+    @staticmethod
+    def update_ejercicio(
+        db: Session,
+        cod_rutina: int,
+        cod_detalle: int,
+        data: RutinaEjercicioUpdate,
+    ) -> Rutinas:
+        rutina = RutinaService.get_rutina(db, cod_rutina)
+        detalle = RutinaService._buscar_detalle(rutina, cod_detalle)
+        changes = data.model_dump(exclude_unset=True)
+
+        nuevo_dia = changes.get("dia", detalle.dia)
+        if nuevo_dia != detalle.dia:
+            if any(
+                d.dia == nuevo_dia and d.id_ejercicio == detalle.id_ejercicio
+                for d in rutina.detalles
+            ):
+                raise RutinaService._ya_asignado(detalle.ejercicio.nombre, nuevo_dia)
+            if "orden" not in changes:
+                # Al cambiarlo de día, queda de último en el día nuevo.
+                ultimo = max(
+                    (d.orden for d in rutina.detalles if d.dia == nuevo_dia),
+                    default=0,
+                )
+                changes["orden"] = ultimo + 1
+
+        for field, value in changes.items():
+            setattr(detalle, field, value)
+
+        RutinaService._renumerar(rutina.detalles, prioritario=detalle)
 
         try:
             db.commit()
@@ -210,24 +289,14 @@ class RutinaService:
 
     @staticmethod
     def remove_ejercicio(
-        db: Session, cod_rutina: int, ejercicio_id: int
+        db: Session, cod_rutina: int, cod_detalle: int
     ) -> Rutinas:
         rutina = RutinaService.get_rutina(db, cod_rutina)
-
-        detalle = next(
-            (d for d in rutina.detalles if d.id_ejercicio == ejercicio_id), None
-        )
-        if detalle is None:
-            raise EjercicioNotInRutinaError(
-                "Ese ejercicio no está asignado a esta rutina."
-            )
+        detalle = RutinaService._buscar_detalle(rutina, cod_detalle)
 
         # Solo se borra el vínculo; el ejercicio sigue en el catálogo.
         rutina.detalles.remove(detalle)
-
-        # Reordenar para no dejar huecos en "orden"
-        for idx, restante in enumerate(rutina.detalles, start=1):
-            restante.orden = idx
+        RutinaService._renumerar(rutina.detalles)
 
         try:
             db.commit()

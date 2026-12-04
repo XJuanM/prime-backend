@@ -60,6 +60,31 @@ def listar_asignaciones(
     return dietas.listar_asignaciones(db, user.id_usuario)
 
 
+# --- Vista del cliente: también van ANTES de "/{cod_dieta}" ---------------------
+# Dietas que un entrenador le asignó al usuario autenticado
+@router.get("/asignadas", response_model=list[DietaOut])
+def listar_dietas_asignadas(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return dietas.listar_asignadas_a_cliente(db, user.id_usuario, skip, limit)
+
+
+# Alimentos de una dieta asignada al usuario autenticado
+@router.get("/asignadas/{cod_dieta}/alimentos", response_model=list[DietaAlimentoOut])
+def listar_alimentos_de_dieta_asignada(
+    cod_dieta: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        return dietas.listar_alimentos_de_asignada(db, cod_dieta, user.id_usuario)
+    except dietas.DietaNoEncontrada:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NO_ENCONTRADA)
+
+
 # Obtener una dieta por su código
 @router.get("/{cod_dieta}", response_model=DietaOut)
 def obtener_dieta(

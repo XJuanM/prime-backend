@@ -1,3 +1,6 @@
+# app/api/v1/membresias_asignaciones.py
+# Único camino para asignar membresías. Permisos: administrador, super administrador
+# y entrenador (require_staff). El destino siempre debe ser un cliente.
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -12,6 +15,7 @@ from app.services.membership_assignament_service import (
     ActiveAssignmentExistsError,
     MembershipAssignmentService,
     MembershipUnavailableError,
+    UserNotClientError,
     UserNotFoundError,
 )
 
@@ -32,15 +36,16 @@ def assign_membership(
     data: MembershipAssignmentCreate,
     db: Session = Depends(get_db),
 ):
-    """Asigna una membresía a un cliente."""
+    """Asigna una membresía a un cliente (administrador o entrenador; nunca a otro personal)."""
     try:
         return MembershipAssignmentService.assign_membership(db, data)
     except UserNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc))
-    except MembershipUnavailableError as exc:
+    except (MembershipUnavailableError, UserNotClientError) as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except ActiveAssignmentExistsError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc))
+
 
 @router.get(
     "/actuales",

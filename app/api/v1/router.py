@@ -14,7 +14,9 @@ from app.api.v1 import (
     mi_membresia,
     trainers,
     membresias_asignaciones,
-    inscripciones
+    inscripciones, 
+    renovaciones,
+    gimnasio
 )
 from app.api.v1.auth import router as auth_router
 from app.api.v1.password_reset import router as password_reset_router
@@ -39,3 +41,6 @@ api_router.include_router(mi_membresia.router)
 api_router.include_router(trainers.router)
 api_router.include_router(membresias_asignaciones.router)
 api_router.include_router(inscripciones.router)
+api_router.include_router(renovaciones.router)
+api_router.include_router(gimnasio.router)
+

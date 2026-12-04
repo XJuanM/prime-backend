@@ -130,3 +130,19 @@ class UserResponse(BaseModel):
     updated_at: datetime
     client_profile: ClientProfileResponse | None = None
     trainer_profile: TrainerProfileResponse | None = None
+
+    # Dirección guardada en la tabla usuarios (columna "direccion").
+    # No se envía en la respuesta: solo sirve para completar
+    # client_profile.address (ver el validador de abajo).
+    direccion: str | None = Field(default=None, exclude=True)
+
+    @model_validator(mode="after")
+    def address_from_users_table(self):
+        """La dirección se lee primero de usuarios; si ahí está vacía,
+        se queda la de client_profiles."""
+        direccion = (self.direccion or "").strip()
+
+        if direccion and self.client_profile is not None:
+            self.client_profile.address = direccion
+
+        return self

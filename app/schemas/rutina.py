@@ -14,6 +14,8 @@ def _clean_text(value: str | None) -> str | None:
 
 class RutinaEjercicioItem(BaseModel):
     ejercicio_id: int = Field(gt=0)
+    # 1 = lunes ... 7 = domingo
+    dia: int = Field(default=1, ge=1, le=7)
     series: int = Field(default=3, ge=1, le=20)
     repeticiones: str = Field(default="12", min_length=1, max_length=30)
     descanso_segundos: int | None = Field(default=60, ge=0, le=600)
@@ -26,7 +28,28 @@ class RutinaEjerciciosAssign(BaseModel):
     ejercicios: list[RutinaEjercicioItem] = Field(min_length=1)
 
 
+class RutinaEjercicioUpdate(BaseModel):
+    """Edición parcial de un ejercicio de la rutina (por ejemplo, moverlo de día)."""
+
+    dia: int | None = Field(default=None, ge=1, le=7)
+    series: int | None = Field(default=None, ge=1, le=20)
+    repeticiones: str | None = Field(default=None, min_length=1, max_length=30)
+    descanso_segundos: int | None = Field(default=None, ge=0, le=600)
+    peso: float | None = Field(default=None, ge=0, le=1000)
+    orden: int | None = Field(default=None, ge=1)
+    notas: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def _reject_null_on_required_fields(self):
+        for field in ("dia", "series", "repeticiones", "orden"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"El campo '{field}' no puede ser nulo.")
+        return self
+
+
 class RutinaEjercicioResponse(BaseModel):
+    cod_detalle: int
+    dia: int = 1
     ejercicio_id: int
     nombre_ejercicio: str | None = None
     grupo_muscular: str | None = None

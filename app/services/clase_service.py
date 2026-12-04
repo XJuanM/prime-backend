@@ -2,7 +2,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.clases import Clase
-from app.schemas.clases import ClaseCreate, ClaseUpdate
+from app.models.inscripcion_clase import InscripcionClase
+from app.models.usuarios import User
+from app.schemas.clases import ClaseCreate, ClaseInscritoResponse, ClaseUpdate
 
 
 class ClaseError(Exception):
@@ -59,6 +61,41 @@ class ClaseService:
         if item is None:
             raise ClaseNotFoundError("Clase no encontrada.")
         return item
+
+    @staticmethod
+    def list_inscritos(db: Session, cod_clase: int) -> list[ClaseInscritoResponse]:
+        ClaseService.get_item(db, cod_clase)
+
+        rows = db.execute(
+            select(
+                InscripcionClase.id_inscripcion,
+                InscripcionClase.id_usuario,
+                InscripcionClase.fecha_inscripcion,
+                User.nombre,
+                User.apellido,
+                User.correo,
+            )
+            .join(User, User.id_usuario == InscripcionClase.id_usuario)
+            .where(InscripcionClase.cod_clase == cod_clase)
+            .order_by(
+                InscripcionClase.fecha_inscripcion.desc(),
+                InscripcionClase.id_inscripcion.desc(),
+            )
+        ).all()
+
+        return [
+            ClaseInscritoResponse(
+                id_inscripcion=row.id_inscripcion,
+                id_usuario=row.id_usuario,
+                nombre_apellido=(
+                    " ".join(p for p in (row.nombre, row.apellido) if p)
+                    or f"Usuario #{row.id_usuario}"
+                ),
+                correo=row.correo,
+                fecha_inscripcion=row.fecha_inscripcion,
+            )
+            for row in rows
+        ]
 
     @staticmethod
     def create_item(db: Session, data: ClaseCreate) -> Clase:

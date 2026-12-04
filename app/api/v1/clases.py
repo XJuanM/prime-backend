@@ -8,6 +8,7 @@ from app.models.usuarios import User
 from app.schemas.clases import (
     ClaseCreate,
     ClaseEstado,
+    ClaseInscritoResponse,
     ClaseListResponse,
     ClaseResponse,
     ClaseUpdate,
@@ -78,6 +79,21 @@ def list_clases(
         page=page,
         page_size=page_size,
     )
+
+
+@router.get(
+    "/{cod_clase}/inscritos",
+    response_model=list[ClaseInscritoResponse],
+    summary="Listar inscritos de una clase",
+    dependencies=[Depends(can_read)],
+)
+def list_class_enrollments(cod_clase: int, db: Session = Depends(get_db)):
+    try:
+        return ClaseService.list_inscritos(db, cod_clase)
+    except ClaseNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        )
 
 
 @router.get(

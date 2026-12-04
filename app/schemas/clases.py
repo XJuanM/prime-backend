@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -72,3 +73,13 @@ class ClaseListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class ClaseInscritoResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id_inscripcion: int
+    id_usuario: int
+    nombre_apellido: str
+    correo: str | None = None
+    fecha_inscripcion: datetime

@@ -46,7 +46,8 @@ class ClientProfileSelfUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     birth_date: date | None = None
-    address: str | None = Field(default=None, max_length=255)
+    # usuarios.direccion es VARCHAR(50): se limita igual para que no falle en MySQL
+    address: str | None = Field(default=None, max_length=50)
     emergency_contact_name: str | None = Field(
         default=None, max_length=150
     )

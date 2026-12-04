@@ -22,7 +22,7 @@ class Rutinas(Base):
     # Vínculos con los ejercicios del catálogo. Borrar la rutina borra solo
     # los vínculos (la base de datos aplica ON DELETE CASCADE), no los ejercicios.
     detalles: Mapped[list[DetalleRutina]] = relationship(
-        order_by=DetalleRutina.orden,
+        order_by=[DetalleRutina.dia, DetalleRutina.orden],
         cascade="all, delete-orphan",
         passive_deletes=True,
         lazy="selectin",
