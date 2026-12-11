@@ -5,6 +5,8 @@ from app.api.v1.dependencies import get_current_user
 from app.infrastructure.database.session import get_db
 from app.models.usuarios import User
 from app.schemas.rutina import (
+    AsignacionCreate,
+    AsignacionOut,
     RutinaAssignClient,
     RutinaCreate,
     RutinaEjercicioUpdate,
@@ -15,9 +17,11 @@ from app.schemas.rutina import (
 )
 from app.services.role_helpers import is_client, is_staff
 from app.services.rutina_service import (
+    AsignacionNotFoundError,
     EjercicioAlreadyAssignedError,
     EjercicioNotFoundError,
     EjercicioNotInRutinaError,
+    RutinaAlreadyAssignedError,
     RutinaNameExistsError,
     RutinaNotFoundError,
     RutinaService,
@@ -79,6 +83,18 @@ def list_rutinas(
     )
 
 
+# IMPORTANTE: esta ruta fija va ANTES de "/{cod_rutina}"; si no, FastAPI intenta
+# convertir "asignaciones" a int y responde 422.
+@router.get(
+    "/asignaciones",
+    response_model=list[AsignacionOut],
+    dependencies=[Depends(require_staff)],
+)
+def list_asignaciones(db: Session = Depends(get_db)):
+    """Asignaciones rutina <-> cliente (una rutina puede tener varios clientes)."""
+    return RutinaService.list_asignaciones(db)
+
+
 # RF-21: Consultar detalle de una rutina por su código
 @router.get("/{cod_rutina}", response_model=RutinaResponse)
 def get_rutina(
@@ -94,9 +110,8 @@ def get_rutina(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
         )
 
-    if (
-        is_client(current_user)
-        and rutina.id_usuario != current_user.id_usuario
+    if is_client(current_user) and not RutinaService.esta_asignada(
+        db, rutina.cod_rutina, current_user.id_usuario
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -276,7 +291,7 @@ def assign_rutina_to_client(
     data: RutinaAssignClient,
     db: Session = Depends(get_db),
 ):
-    """Asigna una rutina existente a un cliente."""
+    """Asigna una rutina existente a un cliente (se suma a los que ya la tienen)."""
     try:
         rutina = RutinaService.assign_to_client(db, cod_rutina, data.id_usuario)
         return RutinaResponse(
@@ -290,6 +305,50 @@ def assign_rutina_to_client(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
         )
+
+
+# Asignar una rutina a un cliente (la misma rutina puede ir a varios clientes)
+@router.post(
+    "/{cod_rutina}/asignaciones",
+    response_model=AsignacionOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_staff)],
+)
+def asignar_rutina(
+    cod_rutina: int,
+    data: AsignacionCreate,
+    db: Session = Depends(get_db),
+):
+    try:
+        return RutinaService.asignar(db, cod_rutina, data.id_cliente)
+    except (RutinaNotFoundError, UserNotFoundError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        )
+    except RutinaAlreadyAssignedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        )
+
+
+# Quitar la rutina a un cliente
+@router.delete(
+    "/{cod_rutina}/asignaciones/{id_cliente}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_staff)],
+)
+def desasignar_rutina(
+    cod_rutina: int,
+    id_cliente: int,
+    db: Session = Depends(get_db),
+):
+    try:
+        RutinaService.desasignar(db, cod_rutina, id_cliente)
+    except (RutinaNotFoundError, AsignacionNotFoundError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # RF-024: Eliminar rutina

@@ -1,9 +1,12 @@
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.domain.enums.user_role import Roles
 from app.models.detalle_rutina import DetalleRutina
 from app.models.ejercicios import Ejercicio
 from app.models.rutinas import Rutinas
+from app.models.rutinas_asignadas import RutinaAsignada
 from app.models.usuarios import User
 from app.schemas.rutina import (
     RutinaCreate,
@@ -51,6 +54,14 @@ class EjercicioNotInRutinaError(RutinaError):
     pass
 
 
+class RutinaAlreadyAssignedError(RutinaError):
+    pass
+
+
+class AsignacionNotFoundError(RutinaError):
+    pass
+
+
 class RutinaService:
 
     @staticmethod
@@ -78,7 +89,14 @@ class RutinaService:
         if search:
             filters.append(Rutinas.nombre.ilike(f"%{search.strip()}%"))
         if id_usuario is not None:
-            filters.append(Rutinas.id_usuario == id_usuario)
+            # Rutinas asignadas a ese cliente (una rutina puede tener varios).
+            filters.append(
+                Rutinas.cod_rutina.in_(
+                    select(RutinaAsignada.cod_rutina).where(
+                        RutinaAsignada.id_cliente == id_usuario
+                    )
+                )
+            )
 
         total = (
             db.scalar(select(func.count(Rutinas.cod_rutina)).where(*filters))
@@ -103,22 +121,42 @@ class RutinaService:
         return rutina
 
     @staticmethod
+    def _get_cliente(db: Session, id_cliente: int) -> User:
+        cliente = db.get(User, id_cliente)
+        if (
+            cliente is None
+            or not cliente.is_active
+            or cliente.role != Roles.CLIENTE
+        ):
+            raise UserNotFoundError("Cliente no encontrado.")
+        return cliente
+
+    @staticmethod
     def create_rutina(db: Session, data: RutinaCreate) -> Rutinas:
         if RutinaService._name_exists(db, data.nombre):
-            raise RutinaNameExistsError("Ya existe una rutina con ese nombre.")
+            raise RutinaNameExistsError(
+                "Ya existe una rutina con ese nombre. Si quieres dársela a otro "
+                "cliente, usa el botón Asignar sobre la rutina existente."
+            )
 
+        cliente = None
         if data.id_usuario is not None:
-            if db.get(User, data.id_usuario) is None:
-                raise UserNotFoundError("Cliente no encontrado.")
+            cliente = RutinaService._get_cliente(db, data.id_usuario)
 
-        rutina = Rutinas(
-            nombre=data.nombre,
-            objetivo=data.objetivo,
-            id_usuario=data.id_usuario,
-        )
+        rutina = Rutinas(nombre=data.nombre, objetivo=data.objetivo)
 
         try:
             db.add(rutina)
+            db.flush()  # obtiene cod_rutina antes de crear la asignación
+
+            if cliente is not None:
+                db.add(
+                    RutinaAsignada(
+                        cod_rutina=rutina.cod_rutina,
+                        id_cliente=cliente.id_usuario,
+                    )
+                )
+
             db.commit()
         except Exception:
             db.rollback()
@@ -140,10 +178,6 @@ class RutinaService:
         ):
             raise RutinaNameExistsError("Ya existe una rutina con ese nombre.")
 
-        if "id_usuario" in changes and changes["id_usuario"] is not None:
-            if db.get(User, changes["id_usuario"]) is None:
-                raise UserNotFoundError("Cliente no encontrado.")
-
         for field, value in changes.items():
             setattr(rutina, field, value)
 
@@ -158,8 +192,8 @@ class RutinaService:
 
     @staticmethod
     def delete_rutina(db: Session, cod_rutina: int) -> None:
-        # Solo se borran la rutina y sus vínculos (detalle_rutina).
-        # Los ejercicios del catálogo no se tocan.
+        # Se borran la rutina, sus vínculos (detalle_rutina) y sus asignaciones
+        # (ON DELETE CASCADE en rutinas_asignadas). Los ejercicios del catálogo no se tocan.
         rutina = RutinaService.get_rutina(db, cod_rutina)
         try:
             db.delete(rutina)
@@ -307,21 +341,89 @@ class RutinaService:
         db.refresh(rutina)
         return rutina
 
+    # --- Asignaciones rutina <-> cliente --------------------------------------
     @staticmethod
-    def assign_to_client(
-        db: Session, cod_rutina: int, id_usuario: int
-    ) -> Rutinas:
-        rutina = RutinaService.get_rutina(db, cod_rutina)
-        user = db.get(User, id_usuario)
-        if user is None:
-            raise UserNotFoundError("Cliente no encontrado.")
+    def list_asignaciones(db: Session) -> list[RutinaAsignada]:
+        return list(
+            db.scalars(
+                select(RutinaAsignada).order_by(RutinaAsignada.cod_asignacion)
+            ).all()
+        )
 
-        rutina.id_usuario = user.id_usuario
+    @staticmethod
+    def _buscar_asignacion(
+        db: Session, cod_rutina: int, id_cliente: int
+    ) -> RutinaAsignada | None:
+        return db.scalar(
+            select(RutinaAsignada).where(
+                RutinaAsignada.cod_rutina == cod_rutina,
+                RutinaAsignada.id_cliente == id_cliente,
+            )
+        )
+
+    @staticmethod
+    def esta_asignada(db: Session, cod_rutina: int, id_cliente: int) -> bool:
+        return (
+            RutinaService._buscar_asignacion(db, cod_rutina, id_cliente)
+            is not None
+        )
+
+    @staticmethod
+    def asignar(
+        db: Session, cod_rutina: int, id_cliente: int
+    ) -> RutinaAsignada:
+        rutina = RutinaService.get_rutina(db, cod_rutina)
+        cliente = RutinaService._get_cliente(db, id_cliente)
+
+        if RutinaService._buscar_asignacion(
+            db, rutina.cod_rutina, cliente.id_usuario
+        ):
+            raise RutinaAlreadyAssignedError(
+                "La rutina ya está asignada a este cliente."
+            )
+
+        asignacion = RutinaAsignada(
+            cod_rutina=rutina.cod_rutina, id_cliente=cliente.id_usuario
+        )
         try:
+            db.add(asignacion)
+            db.commit()
+        except IntegrityError:  # doble clic / petición concurrente
+            db.rollback()
+            raise RutinaAlreadyAssignedError(
+                "La rutina ya está asignada a este cliente."
+            )
+
+        db.refresh(asignacion)
+        return asignacion
+
+    @staticmethod
+    def desasignar(db: Session, cod_rutina: int, id_cliente: int) -> None:
+        rutina = RutinaService.get_rutina(db, cod_rutina)
+        asignacion = RutinaService._buscar_asignacion(
+            db, rutina.cod_rutina, id_cliente
+        )
+        if asignacion is None:
+            raise AsignacionNotFoundError(
+                "El cliente no tiene esta rutina asignada."
+            )
+
+        try:
+            db.delete(asignacion)
             db.commit()
         except Exception:
             db.rollback()
             raise
 
-        db.refresh(rutina)
+    @staticmethod
+    def assign_to_client(
+        db: Session, cod_rutina: int, id_usuario: int
+    ) -> Rutinas:
+        """Compatibilidad con POST /rutinas/{cod}/asignar: agrega al cliente
+        (ya no reemplaza al anterior). Si ya la tenía, no hace nada."""
+        rutina = RutinaService.get_rutina(db, cod_rutina)
+        try:
+            RutinaService.asignar(db, cod_rutina, id_usuario)
+        except RutinaAlreadyAssignedError:
+            pass
         return rutina

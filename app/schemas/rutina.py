@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _NON_NULLABLE_FIELDS = ("nombre", "objetivo")
@@ -64,6 +66,7 @@ class RutinaEjercicioResponse(BaseModel):
 class RutinaCreate(BaseModel):
     nombre: str = Field(min_length=1, max_length=30)
     objetivo: str = Field(min_length=1, max_length=30)
+    # Opcional: si viene, la rutina se crea y se asigna a ese cliente.
     id_usuario: int | None = Field(default=None, gt=0)
 
     _normalize_nombre = field_validator("nombre")(_clean_text)
@@ -73,7 +76,6 @@ class RutinaCreate(BaseModel):
 class RutinaUpdate(BaseModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=30)
     objetivo: str | None = Field(default=None, min_length=1, max_length=30)
-    id_usuario: int | None = Field(default=None, gt=0)
 
     _normalize_nombre = field_validator("nombre")(_clean_text)
     _normalize_objetivo = field_validator("objetivo")(_clean_text)
@@ -90,10 +92,25 @@ class RutinaAssignClient(BaseModel):
     id_usuario: int = Field(gt=0)
 
 
+# --- Asignación rutina <-> cliente ---------------------------------------------
+class AsignacionCreate(BaseModel):
+    id_cliente: int = Field(gt=0)
+
+
+class AsignacionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    cod_asignacion: int
+    cod_rutina: int
+    id_cliente: int
+    fecha_asignacion: datetime
+
+
 class RutinaResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     cod_rutina: int
+    # Obsoleto: la rutina puede tener varios clientes (ver /rutinas/asignaciones).
     id_usuario: int | None
     nombre: str | None
     objetivo: str | None

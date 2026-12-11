@@ -125,3 +125,5 @@ class User(Base):
     )
     
     locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    foto_url: Mapped[str | None] = mapped_column(String(255), nullable=True)

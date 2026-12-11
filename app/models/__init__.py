@@ -19,6 +19,7 @@ from app.models.detalle_dieta import DetalleDieta
 from app.models.detalle_rutina import DetalleRutina
 from app.models.renewal_request import RenewalStatus, RenewalRequest
 from app.models.inscripcion_clase import InscripcionClase
+from app.models.rutinas_asignadas import RutinaAsignada
 __all__ = [
     "User",
     "UserSession",
@@ -40,5 +41,6 @@ __all__ = [
     "DietaAsignada",
     "RenewalStatus",
     "RenewalRequest",
-    "InscripcionClase"
+    "InscripcionClase",
+    "RutinaAsignada"
 ]

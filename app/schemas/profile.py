@@ -80,3 +80,12 @@ class ProfileUpdate(BaseModel):
         if not self.model_fields_set:
             raise ValueError("Debes enviar al menos un campo para actualizar.")
         return self
+
+
+class ProfileResponse(UserResponse):
+    """Datos del usuario autenticado más su perfil según el rol."""
+
+    photo_url: str | None = Field(default=None, validation_alias="foto_url")
+
+    client_profile: ClientProfileResponse | None = None
+    trainer_profile: TrainerProfileResponse | None = None
